@@ -91,3 +91,9 @@ CREATE TABLE pix_receipts (
  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
  INDEX idx_pix_target(kind,target_id,status), FOREIGN KEY(user_id) REFERENCES users(id)
 );
+
+CREATE TABLE pix_qr_codes (
+ kind ENUM('mensalidade','bar') PRIMARY KEY,
+ qr_mime VARCHAR(40) NOT NULL, qr_image MEDIUMBLOB NOT NULL,
+ FOREIGN KEY(kind) REFERENCES pix_settings(kind)
+);

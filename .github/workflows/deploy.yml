@@ -63,7 +63,7 @@ jobs:
           <?php
           ini_set('display_errors','0');
           $c = require __DIR__.'/config.php';
-          if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !hash_equals($c['setup_hash'],hash('sha256',$_SERVER['HTTP_X_SETUP_TOKEN'] ?? ''))) { http_response_code(403); exit; }
+          if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !hash_equals($c['setup_hash'],hash('sha256',$_POST['setup_token'] ?? ''))) { http_response_code(403); exit; }
           try {
             $pdo = new PDO($c['db_dsn'],$c['db_user'],$c['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
             foreach (explode(';',file_get_contents(__DIR__.'/schema.sql')) as $sql) {
@@ -87,7 +87,7 @@ jobs:
       - name: Initialize database
         run: |
           set -euo pipefail
-          result=$(curl --fail --silent --show-error --max-time 60 -X POST -H "X-Setup-Token: $SETUP_TOKEN" https://pantanalweb.com.br/abutres/initialize.php)
+          result=$(curl --fail --silent --show-error --max-time 60 --user-agent "AbutresDeploy/1.0" --data-urlencode "setup_token=$SETUP_TOKEN" https://pantanalweb.com.br/abutres/initialize.php)
           test "$result" = ABUTRES_DB_OK
       - name: Verify application
         run: curl --fail --silent --show-error --max-time 30 'https://pantanalweb.com.br/abutres/index.php?page=login' -o /dev/null

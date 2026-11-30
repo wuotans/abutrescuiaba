@@ -78,3 +78,16 @@ CREATE TABLE audit_log (
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  FOREIGN KEY(user_id) REFERENCES users(id)
 );
+
+CREATE TABLE pix_settings (
+ kind ENUM('mensalidade','bar') PRIMARY KEY, pix_key VARCHAR(190) NOT NULL, beneficiary VARCHAR(190) NOT NULL
+);
+CREATE TABLE pix_receipts (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id BIGINT UNSIGNED NOT NULL,
+ kind ENUM('mensalidade','bar') NOT NULL, target_id BIGINT UNSIGNED NOT NULL,
+ amount DECIMAL(12,2) NOT NULL, mime VARCHAR(40) NOT NULL, receipt MEDIUMBLOB NOT NULL,
+ status ENUM('pendente','aprovado','recusado') NOT NULL DEFAULT 'pendente',
+ reason VARCHAR(255) NULL, reviewed_by BIGINT UNSIGNED NULL, reviewed_at DATETIME NULL,
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_pix_target(kind,target_id,status), FOREIGN KEY(user_id) REFERENCES users(id)
+);

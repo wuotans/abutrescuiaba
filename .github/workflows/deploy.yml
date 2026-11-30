@@ -29,8 +29,8 @@ jobs:
           for key in DB_HOST DB_NAME DB_USER DB_PASSWORD FTP_DIR SETUP_TOKEN; do
             if [[ -z "${!key}" ]]; then echo "::error::Missing secret $key"; exit 1; fi
           done
-          if [[ ! "$FTP_DIR" =~ ^/?public_html/pantanalweb\.com\.br/abutrescuiaba/$ && "$FTP_DIR" != "abutrescuiaba/" ]]; then
-            echo "::error::FTP_SERVER_DIR must point exclusively to abutrescuiaba/"
+          if [[ "$FTP_DIR" != "abutres/" ]]; then
+            echo "::error::FTP_SERVER_DIR must point exclusively to abutres/"
             exit 1
           fi
           mkdir -p release
@@ -42,7 +42,7 @@ jobs:
             'db_dsn' => 'mysql:host='.getenv('DB_HOST').';port='.(getenv('DB_PORT') ?: '3306').';dbname='.getenv('DB_NAME').';charset=utf8mb4',
             'db_user' => getenv('DB_USER'),
             'db_pass' => getenv('DB_PASSWORD'),
-            'base_path' => '/abutrescuiaba',
+            'base_path' => '/abutres',
             'setup_hash' => hash('sha256', getenv('SETUP_TOKEN'))
           ];
           file_put_contents('release/config.php', "<?php\nreturn ".var_export($config,true)." + ['upload_dir' => __DIR__ . '/storage/uploads'];\n");
@@ -87,7 +87,7 @@ jobs:
       - name: Initialize database
         run: |
           set -euo pipefail
-          result=$(curl --fail --silent --show-error --max-time 60 -X POST -H "X-Setup-Token: $SETUP_TOKEN" https://pantanalweb.com.br/abutrescuiaba/initialize.php)
+          result=$(curl --fail --silent --show-error --max-time 60 -X POST -H "X-Setup-Token: $SETUP_TOKEN" https://pantanalweb.com.br/abutres/initialize.php)
           test "$result" = ABUTRES_DB_OK
       - name: Verify application
-        run: curl --fail --silent --show-error --max-time 30 'https://pantanalweb.com.br/abutrescuiaba/index.php?page=login' -o /dev/null
+        run: curl --fail --silent --show-error --max-time 30 'https://pantanalweb.com.br/abutres/index.php?page=login' -o /dev/null

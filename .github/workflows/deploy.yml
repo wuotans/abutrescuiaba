@@ -1,0 +1,94 @@
+name: Deploy Abutres Cuiaba
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: abutres-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      DB_HOST: ${{ secrets.DB_HOST }}
+      DB_PORT: ${{ secrets.DB_PORT }}
+      DB_NAME: ${{ secrets.DB_NAME }}
+      DB_USER: ${{ secrets.DB_USER }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      FTP_DIR: ${{ secrets.FTP_SERVER_DIR }}
+      SETUP_TOKEN: ${{ secrets.SETUP_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Prepare release
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in DB_HOST DB_NAME DB_USER DB_PASSWORD FTP_DIR SETUP_TOKEN; do
+            if [[ -z "${!key}" ]]; then echo "::error::Missing secret $key"; exit 1; fi
+          done
+          if [[ ! "$FTP_DIR" =~ ^/?public_html/pantanalweb\.com\.br/abutrescuiaba/$ && "$FTP_DIR" != "abutrescuiaba/" ]]; then
+            echo "::error::FTP_SERVER_DIR must point exclusively to abutrescuiaba/"
+            exit 1
+          fi
+          mkdir -p release
+          cp -r assets bootstrap.php index.php setup.php .htaccess schema.sql release/
+          printf '\n<FilesMatch "^\\.ftp-deploy-sync-state\\.json$">\nRequire all denied\n</FilesMatch>\n' >> release/.htaccess
+          php <<'PHP'
+          <?php
+          $config = [
+            'db_dsn' => 'mysql:host='.getenv('DB_HOST').';port='.(getenv('DB_PORT') ?: '3306').';dbname='.getenv('DB_NAME').';charset=utf8mb4',
+            'db_user' => getenv('DB_USER'),
+            'db_pass' => getenv('DB_PASSWORD'),
+            'base_path' => '/abutrescuiaba',
+            'setup_hash' => hash('sha256', getenv('SETUP_TOKEN'))
+          ];
+          file_put_contents('release/config.php', "<?php\nreturn ".var_export($config,true)." + ['upload_dir' => __DIR__ . '/storage/uploads'];\n");
+          PHP
+          sed -i '/^CREATE DATABASE /d; /^USE /d; s/^CREATE TABLE /CREATE TABLE IF NOT EXISTS /; s/^INSERT INTO areas/INSERT IGNORE INTO areas/; /^CREATE INDEX /d' release/schema.sql
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('release/setup.php')
+          s=p.read_text()
+          s=s.replace("require __DIR__.'/bootstrap.php';", """require __DIR__.'/bootstrap.php';
+          if (!hash_equals((string)cfg('setup_hash'), hash('sha256', (string)($_POST['setup_token'] ?? $_SERVER['HTTP_X_SETUP_TOKEN'] ?? '')))) {
+           if ($_SERVER['REQUEST_METHOD'] === 'POST') { http_response_code(403); exit('Token inválido.'); }
+          }""")
+          s=s.replace('<label>Nome', '<label>Token de instalação<input type="password" name="setup_token" required></label><label>Nome')
+          p.write_text(s)
+          PY
+          cat > release/initialize.php <<'PHP'
+          <?php
+          ini_set('display_errors','0');
+          $c = require __DIR__.'/config.php';
+          if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !hash_equals($c['setup_hash'],hash('sha256',$_SERVER['HTTP_X_SETUP_TOKEN'] ?? ''))) { http_response_code(403); exit; }
+          try {
+            $pdo = new PDO($c['db_dsn'],$c['db_user'],$c['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+            foreach (explode(';',file_get_contents(__DIR__.'/schema.sql')) as $sql) {
+              if (trim($sql)!=='') $pdo->exec($sql);
+            }
+            echo 'ABUTRES_DB_OK';
+          } catch (Throwable $e) { error_log($e->getMessage()); http_response_code(500); }
+          PHP
+          find release -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Deploy FTPS
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          security: strict
+          local-dir: ./release/
+          server-dir: ${{ secrets.FTP_SERVER_DIR }}
+          dangerous-clean-slate: false
+          log-level: minimal
+      - name: Initialize database
+        run: |
+          set -euo pipefail
+          result=$(curl --fail --silent --show-error --max-time 60 -X POST -H "X-Setup-Token: $SETUP_TOKEN" https://pantanalweb.com.br/abutrescuiaba/initialize.php)
+          test "$result" = ABUTRES_DB_OK
+      - name: Verify application
+        run: curl --fail --silent --show-error --max-time 30 'https://pantanalweb.com.br/abutrescuiaba/index.php?page=login' -o /dev/null

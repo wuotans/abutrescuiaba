@@ -69,6 +69,11 @@ jobs:
             foreach (explode(';',file_get_contents(__DIR__.'/schema.sql')) as $sql) {
               if (trim($sql)!=='') $pdo->exec($sql);
             }
+            foreach (['nickname'=>"VARCHAR(100) NULL UNIQUE",'activation_hash'=>"CHAR(64) NULL UNIQUE"] as $column=>$definition) {
+              $check=$pdo->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='users' AND COLUMN_NAME=?");
+              $check->execute([$column]);
+              if (!$check->fetchColumn()) $pdo->exec("ALTER TABLE users ADD COLUMN $column $definition");
+            }
             echo 'ABUTRES_DB_OK';
           } catch (Throwable $e) { error_log($e->getMessage()); http_response_code(500); }
           PHP

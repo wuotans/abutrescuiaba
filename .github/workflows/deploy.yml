@@ -21,7 +21,7 @@ jobs:
       FTP_DIR: ${{ secrets.FTP_SERVER_DIR }}
       SETUP_TOKEN: ${{ secrets.SETUP_TOKEN }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
       - name: Prepare release
         shell: bash
         run: |
@@ -73,14 +73,13 @@ jobs:
           } catch (Throwable $e) { error_log($e->getMessage()); http_response_code(500); }
           PHP
           find release -name '*.php' -print0 | xargs -0 -n1 php -l
-      - name: Deploy FTPS
-        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+      - name: Sync HostGator
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          security: strict
+
           local-dir: ./release/
           server-dir: ${{ secrets.FTP_SERVER_DIR }}
           dangerous-clean-slate: false
